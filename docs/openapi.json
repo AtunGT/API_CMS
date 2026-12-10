@@ -1,0 +1,2550 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "cms-core-api",
+    "summary": "API de Gestión de Contenido y Orquestación Editorial",
+    "description": "\nAPI de Gestión de Contenido y Orquestación Editorial. Administra plantillas y documentos armados con\nbloques, y coordina la vista previa en tiempo real, la revisión por un agente externo, la compilación\ndel sitio estático y la consulta de métricas.\n\n**Convenciones**\n\n- Formato JSON en UTF-8; fechas ISO 8601 en UTC con sufijo `Z`.\n- Identificadores UUIDv7 generados por el sistema.\n- `X-API-Key` obligatoria cuando la variable `API_KEY` tiene valor.\n- `Idempotency-Key` obligatoria en los endpoints 1, 5, 9, 10, 11 y 12.\n- Todos los errores tienen la forma `{\"error\": {\"code\", \"message\", \"details\"}}`.\n\n**Endpoint 8 (WebSocket):** `ws://<host>/api/v1/documents/{document_id}/live-preview`.\nSwagger UI no puede probar WebSockets; el protocolo está en el README.\n",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/templates": {
+      "post": {
+        "tags": [
+          "Plantillas"
+        ],
+        "summary": "1 · Crear plantilla",
+        "description": "La primera plantilla del sistema queda como plantilla por defecto aunque se envíe is_default = false. Si se marca is_default = true, las demás pierden la bandera.",
+        "operationId": "create_template_api_v1_templates_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clave única por operación; se recuerda 24 h.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Clave única por operación; se recuerda 24 h."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta la cabecera Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La operación choca con el estado actual (invariantes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos que no cumplen el contrato o una regla de negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Plantillas"
+        ],
+        "summary": "2 · Listar plantillas",
+        "description": "Paginación por cursor: si next_cursor no es nulo, se envía como ?cursor= para la página siguiente.",
+        "operationId": "list_templates_api_v1_templates_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ContentType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Type"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos que no cumplen el contrato o una regla de negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/templates/{template_id}": {
+      "put": {
+        "tags": [
+          "Plantillas"
+        ],
+        "summary": "3 · Actualizar plantilla",
+        "description": "target_type y allow_published_edit son inmutables: enviarlos con otro valor responde 409.",
+        "operationId": "update_template_api_v1_templates__template_id__put",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateUpdated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El recurso no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La operación choca con el estado actual (invariantes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos que no cumplen el contrato o una regla de negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Plantillas"
+        ],
+        "summary": "4 · Eliminar plantilla con reasignación",
+        "description": "Los documentos en BORRADOR o EN_REVISION pasan a la plantilla de respaldo: la enviada en fallback_template_id o, si no se envía, la más reciente del mismo target_type. Si la plantilla eliminada era la de por defecto, la bandera pasa a la de respaldo. Los documentos publicados no cambian porque viven de su frozen_template.",
+        "operationId": "delete_template_api_v1_templates__template_id__delete",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "fallback_template_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fallback Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDeleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El recurso no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La operación choca con el estado actual (invariantes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos que no cumplen el contrato o una regla de negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents": {
+      "post": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "5 · Crear documento en borrador",
+        "description": "El block_id de cada bloque lo genera el sistema.",
+        "operationId": "create_document_api_v1_documents_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clave única por operación (1 h en submit-review, 24 h en el resto).",
+              "title": "Idempotency-Key"
+            },
+            "description": "Clave única por operación (1 h en submit-review, 24 h en el resto)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta la cabecera Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La operación choca con el estado actual (invariantes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos que no cumplen el contrato o una regla de negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}": {
+      "get": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "6 · Obtener documento",
+        "operationId": "get_document_api_v1_documents__document_id__get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El recurso no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "7 · Editar lienzo y metadatos",
+        "description": "Para conservar un bloque se envía su block_id; un bloque sin id es nuevo. Editar un documento EN_REVISION lo regresa a BORRADOR. Si está PUBLICADO y su plantilla congelada lo permite, se guarda y se vuelve a compilar el sitio (202 si el pipeline excede su umbral).",
+        "operationId": "update_document_api_v1_documents__document_id__put",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpdated"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Guardado; el pipeline sigue compilando en segundo plano",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpdated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El recurso no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La operación choca con el estado actual (invariantes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos que no cumplen el contrato o una regla de negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Un servicio vecino no está disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "13 · Eliminar borrador",
+        "description": "Las publicaciones nunca se borran físicamente: un documento PUBLICADO o ARCHIVADO responde 409.",
+        "operationId": "delete_document_api_v1_documents__document_id__delete",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El recurso no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La operación choca con el estado actual (invariantes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/submit-review": {
+      "post": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "9 · Solicitar auditoría al agente experto",
+        "description": "El documento pasa a EN_REVISION. Si el agente responde a tiempo, el dictamen viene en la respuesta (200); si tarda más de 8 s, la respuesta es 202 y el dictamen llega por el endpoint 10.",
+        "operationId": "submit_review_api_v1_documents__document_id__submit_review_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clave única por operación (1 h en submit-review, 24 h en el resto).",
+              "title": "Idempotency-Key"
+            },
+            "description": "Clave única por operación (1 h en submit-review, 24 h en el resto)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSubmitted"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "En revisión; el dictamen llegará por el callback",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSubmitted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta la cabecera Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El recurso no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La operación choca con el estado actual (invariantes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos que no cumplen el contrato o una regla de negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Un servicio vecino no está disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/review-report": {
+      "post": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "10 · Recibir dictamen del agente experto (callback)",
+        "operationId": "receive_review_report_api_v1_documents__document_id__review_report_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clave única por operación (1 h en submit-review, 24 h en el resto).",
+              "title": "Idempotency-Key"
+            },
+            "description": "Clave única por operación (1 h en submit-review, 24 h en el resto)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewReportIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewReportAck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta la cabecera Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El recurso no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La operación choca con el estado actual (invariantes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos que no cumplen el contrato o una regla de negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/publish": {
+      "post": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "11 · Publicar y avisar al pipeline estático",
+        "description": "Copia layout_structure, metadata_contract y allow_published_edit de la plantilla en frozen_template. Exige el 100 % de los metadatos obligatorios. Si el dictamen tiene observaciones, hay que enviar override_review_warnings = true.",
+        "operationId": "publish_document_api_v1_documents__document_id__publish_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clave única por operación (1 h en submit-review, 24 h en el resto).",
+              "title": "Idempotency-Key"
+            },
+            "description": "Clave única por operación (1 h en submit-review, 24 h en el resto)."
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PublishIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Published"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Publicado; el pipeline sigue compilando en segundo plano",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Published"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta la cabecera Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El recurso no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La operación choca con el estado actual (invariantes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos que no cumplen el contrato o una regla de negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Un servicio vecino no está disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/archive": {
+      "post": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "12 · Archivar publicación",
+        "description": "Solo desde PUBLICADO. ARCHIVADO es terminal: ya no se edita, publica ni borra.",
+        "operationId": "archive_document_api_v1_documents__document_id__archive_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clave única por operación (1 h en submit-review, 24 h en el resto).",
+              "title": "Idempotency-Key"
+            },
+            "description": "Clave única por operación (1 h en submit-review, 24 h en el resto)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Archived"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta la cabecera Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El recurso no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La operación choca con el estado actual (invariantes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{document_id}/metrics": {
+      "get": {
+        "tags": [
+          "Documentos"
+        ],
+        "summary": "14 · Métricas en tiempo real",
+        "description": "La API es un pasamanos: no guarda caché y cada consulta va al servicio analítico. Las tasas vienen en puntos base (3450 = 34.50 %).",
+        "operationId": "get_metrics_api_v1_documents__document_id__metrics_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Metrics"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "X-API-Key ausente o inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El recurso no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La operación choca con el estado actual (invariantes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos que no cumplen el contrato o una regla de negocio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Un servicio vecino no está disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "El servicio analítico no respondió en 15 s",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Estado del servicio",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Archived": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "status",
+          "updated_at"
+        ],
+        "title": "Archived"
+      },
+      "BlockType": {
+        "type": "string",
+        "enum": [
+          "HEADING",
+          "PARAGRAPH",
+          "CODE",
+          "QUOTE",
+          "LIST",
+          "IMAGE",
+          "SECTION"
+        ],
+        "title": "BlockType"
+      },
+      "CanvasBlockIn": {
+        "properties": {
+          "block_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Id",
+            "description": "Solo al editar (PUT): conserva un bloque existente. Sin id = bloque nuevo."
+          },
+          "block_type": {
+            "$ref": "#/components/schemas/BlockType"
+          },
+          "order_index": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Order Index",
+            "description": "Secuencia 1..N sin huecos ni repetidos."
+          },
+          "content_payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Content Payload"
+          },
+          "style_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Config"
+          }
+        },
+        "type": "object",
+        "required": [
+          "block_type",
+          "order_index",
+          "content_payload"
+        ],
+        "title": "CanvasBlockIn"
+      },
+      "CanvasBlockOut": {
+        "properties": {
+          "block_id": {
+            "type": "string",
+            "title": "Block Id"
+          },
+          "block_type": {
+            "$ref": "#/components/schemas/BlockType"
+          },
+          "order_index": {
+            "type": "integer",
+            "title": "Order Index"
+          },
+          "content_payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Content Payload"
+          },
+          "style_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style Config"
+          }
+        },
+        "type": "object",
+        "required": [
+          "block_id",
+          "block_type",
+          "order_index",
+          "content_payload"
+        ],
+        "title": "CanvasBlockOut"
+      },
+      "ContentType": {
+        "type": "string",
+        "enum": [
+          "DEV_BLOG",
+          "LANDING_PAGE",
+          "LANDING_CV"
+        ],
+        "title": "ContentType",
+        "description": "Tipo de contenido: el target_type de una plantilla y el content_type de un documento."
+      },
+      "DocumentCreate": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 5,
+            "title": "Title"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug"
+          },
+          "content_type": {
+            "$ref": "#/components/schemas/ContentType"
+          },
+          "template_id": {
+            "type": "string",
+            "title": "Template Id"
+          },
+          "metadata_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Values"
+          },
+          "canvas_blocks": {
+            "items": {
+              "$ref": "#/components/schemas/CanvasBlockIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Canvas Blocks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "slug",
+          "content_type",
+          "template_id",
+          "canvas_blocks"
+        ],
+        "title": "DocumentCreate",
+        "examples": [
+          {
+            "canvas_blocks": [
+              {
+                "block_type": "HEADING",
+                "content_payload": {
+                  "text": "Introducción"
+                },
+                "order_index": 1
+              },
+              {
+                "block_type": "PARAGRAPH",
+                "content_payload": {
+                  "text": "Un sistema distribuido reparte el trabajo entre varios nodos."
+                },
+                "order_index": 2
+              }
+            ],
+            "content_type": "DEV_BLOG",
+            "metadata_values": {
+              "canonical_tag": "arquitectura",
+              "reading_time": 8
+            },
+            "slug": "arquitectura-sistemas-distribuidos",
+            "template_id": "0193a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b",
+            "title": "Arquitectura de sistemas distribuidos"
+          }
+        ]
+      },
+      "DocumentCreated": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "template_id": {
+            "type": "string",
+            "title": "Template Id"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "status",
+          "slug",
+          "template_id",
+          "updated_at"
+        ],
+        "title": "DocumentCreated"
+      },
+      "DocumentOut": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "content_type": {
+            "$ref": "#/components/schemas/ContentType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "template_id": {
+            "type": "string",
+            "title": "Template Id"
+          },
+          "frozen_template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrozenTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metadata_values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata Values"
+          },
+          "canvas_blocks": {
+            "items": {
+              "$ref": "#/components/schemas/CanvasBlockOut"
+            },
+            "type": "array",
+            "title": "Canvas Blocks"
+          },
+          "latest_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Review"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "title",
+          "slug",
+          "content_type",
+          "status",
+          "template_id",
+          "metadata_values",
+          "canvas_blocks",
+          "updated_at"
+        ],
+        "title": "DocumentOut"
+      },
+      "DocumentStatus": {
+        "type": "string",
+        "enum": [
+          "BORRADOR",
+          "EN_REVISION",
+          "PUBLICADO",
+          "ARCHIVADO"
+        ],
+        "title": "DocumentStatus"
+      },
+      "DocumentUpdate": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 5,
+            "title": "Title"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id",
+            "description": "Solo en BORRADOR o EN_REVISION."
+          },
+          "metadata_values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata Values",
+            "description": "Si se omite se conservan los valores actuales."
+          },
+          "canvas_blocks": {
+            "items": {
+              "$ref": "#/components/schemas/CanvasBlockIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Canvas Blocks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "slug",
+          "canvas_blocks"
+        ],
+        "title": "DocumentUpdate"
+      },
+      "DocumentUpdated": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "recompilation_triggered": {
+            "type": "boolean",
+            "title": "Recompilation Triggered"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "status",
+          "updated_at",
+          "recompilation_triggered"
+        ],
+        "title": "DocumentUpdated"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "examples": [
+              "SLUG_TAKEN"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "examples": [
+              "El slug ya está registrado"
+            ]
+          },
+          "details": {
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorDetail"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse"
+      },
+      "Finding": {
+        "properties": {
+          "issue": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Issue"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "block_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Id"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "issue"
+        ],
+        "title": "Finding"
+      },
+      "FrozenTemplate": {
+        "properties": {
+          "source_template_id": {
+            "type": "string",
+            "title": "Source Template Id"
+          },
+          "layout_structure": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Layout Structure"
+          },
+          "metadata_contract": {
+            "items": {
+              "$ref": "#/components/schemas/MetadataRule"
+            },
+            "type": "array",
+            "title": "Metadata Contract"
+          },
+          "allow_published_edit": {
+            "type": "boolean",
+            "title": "Allow Published Edit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_template_id",
+          "layout_structure",
+          "metadata_contract",
+          "allow_published_edit"
+        ],
+        "title": "FrozenTemplate"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LifecycleStage": {
+        "type": "string",
+        "enum": [
+          "LANZAMIENTO",
+          "CRECIMIENTO",
+          "MADUREZ",
+          "DECLIVE"
+        ],
+        "title": "LifecycleStage"
+      },
+      "MetadataRule": {
+        "properties": {
+          "field_key": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Field Key",
+            "examples": [
+              "reading_time"
+            ]
+          },
+          "expected_type": {
+            "$ref": "#/components/schemas/MetadataType"
+          },
+          "is_required": {
+            "type": "boolean",
+            "title": "Is Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field_key",
+          "expected_type",
+          "is_required"
+        ],
+        "title": "MetadataRule"
+      },
+      "MetadataType": {
+        "type": "string",
+        "enum": [
+          "STRING",
+          "INT",
+          "FLOAT",
+          "BOOL",
+          "DATE",
+          "URL",
+          "LIST"
+        ],
+        "title": "MetadataType"
+      },
+      "Metrics": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "metric_reference_id": {
+            "type": "string",
+            "title": "Metric Reference Id"
+          },
+          "views_total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Views Total"
+          },
+          "unique_visitors": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Unique Visitors"
+          },
+          "avg_dwell_time_sec": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Avg Dwell Time Sec"
+          },
+          "bounce_rate_bp": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Bounce Rate Bp",
+            "description": "Puntos base: 3450 = 34.50 %"
+          },
+          "conversion_rate_bp": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Conversion Rate Bp",
+            "description": "Puntos base: 420 = 4.20 %"
+          },
+          "ad_impressions": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Ad Impressions"
+          },
+          "post_lifecycle_stage": {
+            "$ref": "#/components/schemas/LifecycleStage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "metric_reference_id",
+          "views_total",
+          "unique_visitors",
+          "avg_dwell_time_sec",
+          "bounce_rate_bp",
+          "conversion_rate_bp",
+          "ad_impressions",
+          "post_lifecycle_stage"
+        ],
+        "title": "Metrics"
+      },
+      "PublishIn": {
+        "properties": {
+          "override_review_warnings": {
+            "type": "boolean",
+            "title": "Override Review Warnings",
+            "description": "true confirma la publicación aunque el dictamen tenga observaciones.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "PublishIn"
+      },
+      "Published": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "frozen_template": {
+            "$ref": "#/components/schemas/FrozenTemplate"
+          },
+          "published_at": {
+            "type": "string",
+            "title": "Published At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "status",
+          "frozen_template",
+          "published_at"
+        ],
+        "title": "Published"
+      },
+      "Review": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "title": "Report Id"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "audited_at": {
+            "type": "string",
+            "title": "Audited At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report_id",
+          "findings",
+          "audited_at"
+        ],
+        "title": "Review"
+      },
+      "ReviewReportAck": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "report_id": {
+            "type": "string",
+            "title": "Report Id"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "status",
+          "report_id",
+          "updated_at"
+        ],
+        "title": "ReviewReportAck"
+      },
+      "ReviewReportIn": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Report Id"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "audited_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Audited At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report_id",
+          "findings",
+          "audited_at"
+        ],
+        "title": "ReviewReportIn"
+      },
+      "ReviewSubmitted": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "latest_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Review"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "status"
+        ],
+        "title": "ReviewSubmitted"
+      },
+      "TemplateCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 3,
+            "pattern": "^[\\w][\\w .\\-]*$",
+            "title": "Name"
+          },
+          "target_type": {
+            "$ref": "#/components/schemas/ContentType"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "allow_published_edit": {
+            "type": "boolean",
+            "title": "Allow Published Edit"
+          },
+          "metadata_contract": {
+            "items": {
+              "$ref": "#/components/schemas/MetadataRule"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Metadata Contract"
+          },
+          "layout_structure": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Layout Structure"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "target_type",
+          "is_default",
+          "allow_published_edit",
+          "metadata_contract",
+          "layout_structure"
+        ],
+        "title": "TemplateCreate",
+        "examples": [
+          {
+            "allow_published_edit": false,
+            "is_default": true,
+            "layout_structure": {
+              "regions": [
+                "header",
+                "main_canvas",
+                "footer"
+              ]
+            },
+            "metadata_contract": [
+              {
+                "expected_type": "INT",
+                "field_key": "reading_time",
+                "is_required": true
+              },
+              {
+                "expected_type": "STRING",
+                "field_key": "canonical_tag",
+                "is_required": false
+              }
+            ],
+            "name": "Plantilla Blog Técnico",
+            "target_type": "DEV_BLOG"
+          }
+        ]
+      },
+      "TemplateCreated": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "title": "Template Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "target_type": {
+            "$ref": "#/components/schemas/ContentType"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "allow_published_edit": {
+            "type": "boolean",
+            "title": "Allow Published Edit"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id",
+          "name",
+          "target_type",
+          "is_default",
+          "allow_published_edit",
+          "created_at"
+        ],
+        "title": "TemplateCreated"
+      },
+      "TemplateDeleted": {
+        "properties": {
+          "deleted_template_id": {
+            "type": "string",
+            "title": "Deleted Template Id"
+          },
+          "reassigned_drafts_count": {
+            "type": "integer",
+            "title": "Reassigned Drafts Count"
+          },
+          "active_fallback_template_id": {
+            "type": "string",
+            "title": "Active Fallback Template Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted_template_id",
+          "reassigned_drafts_count",
+          "active_fallback_template_id"
+        ],
+        "title": "TemplateDeleted"
+      },
+      "TemplateItem": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "title": "Template Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "target_type": {
+            "$ref": "#/components/schemas/ContentType"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "allow_published_edit": {
+            "type": "boolean",
+            "title": "Allow Published Edit"
+          },
+          "metadata_contract": {
+            "items": {
+              "$ref": "#/components/schemas/MetadataRule"
+            },
+            "type": "array",
+            "title": "Metadata Contract"
+          },
+          "layout_structure": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Layout Structure"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id",
+          "name",
+          "target_type",
+          "is_default",
+          "allow_published_edit",
+          "metadata_contract",
+          "layout_structure"
+        ],
+        "title": "TemplateItem"
+      },
+      "TemplatePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Se envía como ?cursor= para pedir la página siguiente."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "TemplatePage"
+      },
+      "TemplateUpdate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 3,
+            "pattern": "^[\\w][\\w .\\-]*$",
+            "title": "Name"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "metadata_contract": {
+            "items": {
+              "$ref": "#/components/schemas/MetadataRule"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Metadata Contract"
+          },
+          "layout_structure": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Layout Structure"
+          },
+          "target_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inmutable: si se envía debe ser igual al actual; si cambia, 409."
+          },
+          "allow_published_edit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Published Edit",
+            "description": "Inmutable: si se envía debe ser igual al actual; si cambia, 409."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "is_default",
+          "metadata_contract",
+          "layout_structure"
+        ],
+        "title": "TemplateUpdate"
+      },
+      "TemplateUpdated": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "title": "Template Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "metadata_contract": {
+            "items": {
+              "$ref": "#/components/schemas/MetadataRule"
+            },
+            "type": "array",
+            "title": "Metadata Contract"
+          },
+          "layout_structure": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Layout Structure"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id",
+          "name",
+          "is_default",
+          "metadata_contract",
+          "layout_structure"
+        ],
+        "title": "TemplateUpdated"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "APIKeyHeader": {
+        "type": "apiKey",
+        "description": "Obligatoria solo cuando la variable de entorno API_KEY tiene valor.",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Plantillas",
+      "description": "Estructura base, contrato de metadatos y política de edición."
+    },
+    {
+      "name": "Documentos",
+      "description": "Ciclo de vida BORRADOR → EN_REVISION → PUBLICADO → ARCHIVADO."
+    },
+    {
+      "name": "Sistema",
+      "description": "Estado del servicio."
+    }
+  ]
+}
